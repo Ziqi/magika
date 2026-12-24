@@ -4278,4 +4278,38 @@ mod tests {
         assert_eq!(resolve_with_path(&pe, "masqueraded.xml"), vec![ContentType::Pebin]);
         assert_eq!(resolve_with_path(&pe, "masqueraded.tga"), vec![ContentType::Pebin]);
     }
+
+    #[test]
+    fn resolvers_accept_hve_primary_and_transaction_logs() {
+        fn regf(major: u32, minor: u32, file_type: u32, format: u32, len: usize) -> Vec<u8> {
+            let mut buf = vec![0u8; len];
+            buf[0..4].copy_from_slice(b"regf");
+            buf[20..24].copy_from_slice(&major.to_le_bytes());
+            buf[24..28].copy_from_slice(&minor.to_le_bytes());
+            buf[28..32].copy_from_slice(&file_type.to_le_bytes());
+            buf[32..36].copy_from_slice(&format.to_le_bytes());
+            buf
+        }
+
+        // Primary hive (0), legacy transaction logs / .ALT (1, 2), and Win8.1+ .LOG1/.LOG2 (6).
+        for file_type in [0, 1, 2, 6] {
+            assert_eq!(
+                resolve_slice(&regf(1, 5, file_type, 1, 48)),
+                vec![ContentType::Hve],
+                "file_type={file_type} should resolve to hve",
+            );
+        }
+
+        // Unassigned file types, bad versions, bad format, and truncated base blocks abstain.
+        for file_type in [3, 4, 5, 7, u32::MAX] {
+            assert!(
+                resolve_slice(&regf(1, 5, file_type, 1, 48)).is_empty(),
+                "file_type={file_type} should abstain",
+            );
+        }
+        assert!(resolve_slice(&regf(2, 5, 6, 1, 48)).is_empty());
+        assert!(resolve_slice(&regf(1, 7, 6, 1, 48)).is_empty());
+        assert!(resolve_slice(&regf(1, 5, 6, 0, 48)).is_empty());
+        assert!(resolve_slice(&regf(1, 5, 6, 1, 47)).is_empty());
+    }
 }

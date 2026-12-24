@@ -35,12 +35,14 @@ pub(crate) fn dsstore(prefix: &[u8]) -> Option<Label> {
 }
 
 /// Windows NT registry hive (`regf`): `"regf"` base block magic, major version 1, minor version
-/// `0..=6`, primary file type `0`, and direct memory load format `1`.
+/// `0..=6`, file type `0` (primary), `1` (XP–Win8.0 transaction log / Win2000 `.ALT`), `2`
+/// (NT–Win2000 transaction log), or `6` (Win8.1+ `.LOG1`/`.LOG2` transaction log), and direct
+/// memory load format `1`.
 pub(crate) fn hve(prefix: &[u8]) -> Option<Label> {
     const MAGIC: &[u8] = b"regf"; // @0..4: registry hive base block signature
     const MAJOR: usize = 20; // @20: u32 LE — major version (1)
     const MINOR: usize = 24; // @24: u32 LE — minor version (0..=6)
-    const FILE_TYPE: usize = 28; // @28: u32 LE — file type (0 = primary)
+    const FILE_TYPE: usize = 28; // @28: u32 LE — 0 = primary, 1/2/6 = transaction log
     const FORMAT: usize = 32; // @32: u32 LE — format (1 = direct memory load)
     const MIN_LEN: usize = 48;
 
@@ -49,7 +51,7 @@ pub(crate) fn hve(prefix: &[u8]) -> Option<Label> {
         starts(prefix, MAGIC),
         le32(prefix, MAJOR)? == 1,
         le32(prefix, MINOR)? <= 6,
-        le32(prefix, FILE_TYPE)? == 0,
+        matches!(le32(prefix, FILE_TYPE)?, 0 | 1 | 2 | 6),
         le32(prefix, FORMAT)? == 1,
     );
     Some(Label::Hve)
